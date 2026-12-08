@@ -25,20 +25,22 @@ BUILD_NUMBER ?=
 PACKAGE_VERSION = $(VERSION_MAKO)$(BUILD_NUMBER)
 LIBMAKO_STATIC_MODULE=$(TOP_DIR)/BAS/libmako.a
 
-ifneq ($(filter 1 2,$(BA_ENABLE_LUA_OPCUA)),)
-ifdef OPCUA_ROOT
+# Only external mode consumes OPCUA_ROOT; explicit RTL modes keep their meaning.
+ifeq ($(BA_ENABLE_LUA_OPCUA),2)
+ifeq ($(strip $(OPCUA_ROOT)),)
+$(error BA_ENABLE_LUA_OPCUA=2 requires OPCUA_ROOT)
+endif
 override OPCUA_ROOT := $(abspath $(OPCUA_ROOT))
 export OPCUA_ROOT
 include $(OPCUA_ROOT)/opcua_profile.mk
 OPCUA_BUILD_SOURCES = \
 	$(OPCUA_ROOT)/opcua_packed.c \
 	$(OPCUA_ROOT)/opcua_packed.h \
+	$(OPCUA_NS0_C) $(OPCUA_NS0_H) \
 	$(OPCUA_ROOT)/opcua_profile.mk
 else
-ifneq ($(OPCUA_PROFILE),full)
-$(error OPCUA_PROFILE=$(OPCUA_PROFILE) requires OPCUA_ROOT; the embedded model uses full)
-endif
-endif
+override OPCUA_ROOT :=
+export OPCUA_ROOT
 endif
 
 # Recheck the selected mode even when artifacts from another mode exist.
@@ -171,7 +173,23 @@ BAS/src/sqlite3.c:
 	cp -f $(TOP_DIR)/sqlite/sqlite3ext.h $(TOP_DIR)/BAS/src/sqlite3ext.h
 
 $(MAKO) $(MAKO_ZIP) &: BAS/src/sqlite3.c $(OPCUA_BUILD_SOURCES)
-	echo "n" | CFLAGS="-fPIC" BA_ENABLE_LUA_OPCUA=${BA_ENABLE_LUA_OPCUA} DEBUG=${DEBUG} ${MAKE} -C BAS -f mako.mk
+	@mkdir -p "$(TMP_DIR)"
+	@printf '%s\n' '$(BA_ENABLE_LUA_OPCUA)|$(if $(filter 2,$(BA_ENABLE_LUA_OPCUA)),$(OPCUA_ROOT)|$(OPCUA_PROFILE))|$(DEBUG)' > "$(TMP_DIR)/opcua-build-config.new"
+	@set -e; if ! cmp -s "$(TMP_DIR)/opcua-build-config.new" "$(TMP_DIR)/opcua-build-config"; then \
+		$(MAKE) -C BAS -f mako.mk OPCUA_ROOT="$(OPCUA_ROOT)" clean; \
+		rm -f "$(LIBMAKO_STATIC_MODULE)"; \
+		mv "$(TMP_DIR)/opcua-build-config.new" "$(TMP_DIR)/opcua-build-config"; \
+	else \
+		rm -f "$(TMP_DIR)/opcua-build-config.new"; \
+	fi
+	# Start with a fresh RTL resource ZIP so removed profile files cannot survive.
+	echo "n" | CFLAGS="-fPIC" DEBUG=$(DEBUG) $(MAKE) -C BAS -f mako.mk OPCUA_ROOT="$(OPCUA_ROOT)" -B mako.zip
+ifeq ($(BA_ENABLE_LUA_OPCUA),2)
+	$(MAKE) -C "$(OPCUA_ROOT)" opcua_lua OPCUA_PROFILE=$(OPCUA_PROFILE) OPCUA_LUA_DIR="$(TOP_DIR)/BAS-Resources/build/MakoBuild/.lua"
+	cd "$(TOP_DIR)/BAS-Resources/build/MakoBuild" && bash ../resource-zip.sh ../mako.zip no
+	cp "$(TOP_DIR)/BAS-Resources/build/mako.zip" "$(MAKO_ZIP)"
+endif
+	CFLAGS="-fPIC" DEBUG=$(DEBUG) $(MAKE) -C BAS -f mako.mk OPCUA_ROOT="$(OPCUA_ROOT)"
 
 dist-docker: Dockerfile dist-deb
 	rm -rf $(TMP_DIR)/mako-image
