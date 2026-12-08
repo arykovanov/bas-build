@@ -66,7 +66,8 @@ RUN  cd /tmp \
 
 # Keep this version aligned with @playwright/test in the OPC-UA workspaces.
 ARG PLAYWRIGHT_VERSION=1.61.1
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=120000
 RUN sudo install -d -o "$(id -u)" -g "$(id -g)" "$PLAYWRIGHT_BROWSERS_PATH" \
     && npx --yes "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium \
     && sudo rm -rf /var/lib/apt/lists/*

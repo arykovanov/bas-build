@@ -73,7 +73,8 @@ jobs:
             DESTINATIONS+=(--destination "${IMAGE_REPO}:${VERSION}")
           fi
 
-          docker run --rm \
+          # Share the pod network to avoid TLS stalls on the nested Docker bridge.
+          docker run --rm --network host \
             -v "${GITHUB_WORKSPACE}/ubuntu-build":/workspace \
             -v "${RUNNER_TEMP}/kaniko-ubuntu":/kaniko/.docker \
             -e DOCKER_CONFIG=/kaniko/.docker \
