@@ -34,7 +34,7 @@ jobs:
         run: |
           SHA_TAG=${GITHUB_SHA::7}
           VERSION=$(make mako-version)
-          BUILD_NUMBER=.${GITHUB_RUN_NUMBER}
+          BUILD_NUMBER=".$(cat VERSION_BUILD)"
           echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "MAKO_VERSION=$VERSION"
           echo "sha_tag=$SHA_TAG" >> "$GITHUB_OUTPUT"
