@@ -65,7 +65,7 @@ jobs:
           : "${PACKAGE_VERSION:?Mako package version is required}"
           : "${DOCKER_REGISTRY_HOST:?Registry host is required}"
           : "${DOCKER_REGISTRY_PROJECT:?Registry project is required}"
-          VERSION=$(cat ubuntu-build/VERSION_BUILD)
+          VERSION=$(cat VERSION_BUILD)
           IMAGE_REPO="${DOCKER_REGISTRY_HOST}/${DOCKER_REGISTRY_PROJECT}/ubuntu-build"
           IMAGE="${IMAGE_REPO}:${VERSION}"
           DESTINATIONS=(--destination "$IMAGE")

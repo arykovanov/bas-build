@@ -1,6 +1,6 @@
 # Ubuntu build runner
 
-The `Build binaries` workflow publishes a Mako image containing the runtime,
+The `Build Mako` workflow publishes a Mako image containing the runtime,
 headers, static library, pkg-config metadata, and matching Debian packages.
 It then calls `build-ubuntu-image.yml` to build this Actions runner image from
 those packages. No Mako source checkout or release download is needed.
@@ -9,10 +9,10 @@ The runner includes native build and Debian packaging tools, Node.js,
 Playwright Chromium, Lua/LuaRocks/luacheck, Sphinx, AWS CLI, and ESP-IDF/QEMU.
 Mako is installed after the toolchains so Mako updates can reuse their cache.
 
-Images are published under the configured registry/project as:
-
-- `ubuntu-build:<VERSION_BUILD>-mako-<package_version>` for each published build.
-- `ubuntu-build:<VERSION_BUILD>` as a rolling alias on `main`.
+Images are published under the configured registry/project as
+`ubuntu-build:<VERSION_BUILD>`. The repository-root `VERSION_BUILD` supplies
+both the runner image tag and the Mako package build number; update that
+single file for a new build version.
 
 For a local build and push, run from this directory with a Mako image built
 by the updated workflow (older runtime-only images do not contain the SDK):
