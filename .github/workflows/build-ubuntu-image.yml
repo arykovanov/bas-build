@@ -1,0 +1,102 @@
+name: Build Ubuntu runner image
+
+on:
+  workflow_call:
+    inputs:
+      mako_image:
+        description: Mako image containing the matching runtime and SDK packages
+        required: true
+        type: string
+      package_version:
+        description: Mako package version from the same build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: Build and push Ubuntu runner
+    runs-on: bas-build
+    environment: secrets
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare registry auth for Kaniko
+        env:
+          DOCKER_REGISTRY_PASSWORD: ${{ secrets.DOCKER_REGISTRY_PASSWORD }}
+          DOCKER_REGISTRY_USER: ${{ secrets.DOCKER_REGISTRY_USER }}
+          DOCKER_REGISTRY_HOST: ${{ vars.DOCKER_REGISTRY_HOST }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          keys = ("DOCKER_REGISTRY_HOST", "DOCKER_REGISTRY_USER", "DOCKER_REGISTRY_PASSWORD")
+          for key in keys:
+              if not os.environ.get(key):
+                  raise SystemExit(f"{key} empty!")
+          config_dir = Path(os.environ["RUNNER_TEMP"]) / "kaniko-ubuntu"
+          config_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+          config = config_dir / "config.json"
+          config.write_text(json.dumps({"auths": {
+              os.environ["DOCKER_REGISTRY_HOST"]: {
+                  "username": os.environ["DOCKER_REGISTRY_USER"],
+                  "password": os.environ["DOCKER_REGISTRY_PASSWORD"],
+              }
+          }}))
+          config.chmod(0o600)
+          PY
+
+      - name: Build and push Ubuntu runner image
+        env:
+          MAKO_IMAGE: ${{ inputs.mako_image }}
+          PACKAGE_VERSION: ${{ inputs.package_version }}
+          DOCKER_REGISTRY_HOST: ${{ vars.DOCKER_REGISTRY_HOST }}
+          DOCKER_REGISTRY_PROJECT: ${{ vars.DOCKER_REGISTRY_PROJECT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${MAKO_IMAGE:?Mako image is required}"
+          : "${PACKAGE_VERSION:?Mako package version is required}"
+          : "${DOCKER_REGISTRY_HOST:?Registry host is required}"
+          : "${DOCKER_REGISTRY_PROJECT:?Registry project is required}"
+          VERSION=$(cat ubuntu-build/VERSION_BUILD)
+          IMAGE_REPO="${DOCKER_REGISTRY_HOST}/${DOCKER_REGISTRY_PROJECT}/ubuntu-build"
+          IMAGE="${IMAGE_REPO}:${VERSION}-mako-${PACKAGE_VERSION}"
+          DESTINATIONS=(--destination "$IMAGE")
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            DESTINATIONS+=(--destination "${IMAGE_REPO}:${VERSION}")
+          fi
+
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}/ubuntu-build":/workspace \
+            -v "${RUNNER_TEMP}/kaniko-ubuntu":/kaniko/.docker \
+            -e DOCKER_CONFIG=/kaniko/.docker \
+            gcr.io/kaniko-project/executor:latest \
+            --dockerfile /workspace/Dockerfile \
+            --context dir:///workspace \
+            --build-arg "MAKO_IMAGE=${MAKO_IMAGE}" \
+            --cache=true \
+            --cache-ttl 168h \
+            --cache-copy-layers \
+            --cache-repo "${IMAGE_REPO}-cache" \
+            --verbosity info \
+            "${DESTINATIONS[@]}"
+
+          {
+            echo "### Ubuntu runner image"
+            echo "Mako source: \`${MAKO_IMAGE}\`"
+            echo "Pull: \`docker pull ${IMAGE}\`"
+            if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+              echo "Runner alias: \`${IMAGE_REPO}:${VERSION}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove registry credentials
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/kaniko-ubuntu/config.json"

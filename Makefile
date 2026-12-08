@@ -173,8 +173,11 @@ BAS/src/sqlite3.c:
 $(MAKO) $(MAKO_ZIP) &: BAS/src/sqlite3.c $(OPCUA_BUILD_SOURCES)
 	echo "n" | CFLAGS="-fPIC" BA_ENABLE_LUA_OPCUA=${BA_ENABLE_LUA_OPCUA} DEBUG=${DEBUG} ${MAKE} -C BAS -f mako.mk
 
-dist-docker: Dockerfile ${MAKO} $(MAKO_ZIP)
-	docker build -t mako -t mako:${PACKAGE_VERSION} -f Dockerfile ./BAS/
+dist-docker: Dockerfile dist-deb
+	rm -rf $(TMP_DIR)/mako-image
+	mkdir -p $(TMP_DIR)/mako-image
+	cp Dockerfile mako-${PACKAGE_VERSION}.deb mako-dev-${PACKAGE_VERSION}.deb $(TMP_DIR)/mako-image/
+	docker build -t mako -t mako:${PACKAGE_VERSION} $(TMP_DIR)/mako-image/
 	if [ -n "${MAKO_DOCKER_REGISTRY}" ] ; then \
 		docker tag mako:${PACKAGE_VERSION} ${MAKO_DOCKER_REGISTRY}/mako:${PACKAGE_VERSION} && \
 		docker push ${MAKO_DOCKER_REGISTRY}/mako:${PACKAGE_VERSION} ; \

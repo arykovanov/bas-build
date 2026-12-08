@@ -17,6 +17,9 @@ jobs:
     environment: secrets
     name: Build mako binaries
     runs-on: bas-build
+    outputs:
+      mako_image: ${{ steps.dest.outputs.image }}
+      package_version: ${{ steps.meta.outputs.package_version }}
 
     steps:
       - name: Checkout
@@ -54,6 +57,13 @@ jobs:
         run: |
           test -f "mako-${{ steps.meta.outputs.package_version }}.deb"
           test -f "mako-dev-${{ steps.meta.outputs.package_version }}.deb"
+
+      - name: Prepare Mako image context
+        env:
+          PACKAGE_VERSION: ${{ steps.meta.outputs.package_version }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/mako-image"
+          cp Dockerfile "mako-${PACKAGE_VERSION}.deb" "mako-dev-${PACKAGE_VERSION}.deb" "${RUNNER_TEMP}/mako-image/"
 
       - name: Store build artifacts
         uses: actions/upload-artifact@v4
@@ -140,12 +150,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           docker run --rm \
-            -v "${{ github.workspace }}":/workspace \
+            -v "${RUNNER_TEMP}/mako-image":/workspace \
             -v "${RUNNER_TEMP}/kaniko":/kaniko/.docker \
             -e DOCKER_CONFIG=/kaniko/.docker \
             gcr.io/kaniko-project/executor:latest \
             --dockerfile /workspace/Dockerfile \
-            --context dir:///workspace/BAS \
+            --context dir:///workspace \
             --no-push \
             --verbosity info \
             --cache=true \
@@ -156,12 +166,12 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           docker run --rm \
-            -v "${{ github.workspace }}":/workspace \
+            -v "${RUNNER_TEMP}/mako-image":/workspace \
             -v "${RUNNER_TEMP}/kaniko":/kaniko/.docker \
             -e DOCKER_CONFIG=/kaniko/.docker \
             gcr.io/kaniko-project/executor:latest \
             --dockerfile /workspace/Dockerfile \
-            --context dir:///workspace/BAS \
+            --context dir:///workspace \
             --verbosity info \
             --cache=true \
             --cache-ttl 168h \
@@ -209,3 +219,13 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Pull with:" >> "$GITHUB_STEP_SUMMARY"
           echo "\`docker pull ${{ steps.dest.outputs.image }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  build-ubuntu-image:
+    name: Build Ubuntu runner image
+    needs: build
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/build-ubuntu-image.yml
+    with:
+      mako_image: ${{ needs.build.outputs.mako_image }}
+      package_version: ${{ needs.build.outputs.package_version }}
+    secrets: inherit
