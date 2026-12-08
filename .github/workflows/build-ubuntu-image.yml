@@ -67,11 +67,8 @@ jobs:
           : "${DOCKER_REGISTRY_PROJECT:?Registry project is required}"
           VERSION=$(cat ubuntu-build/VERSION_BUILD)
           IMAGE_REPO="${DOCKER_REGISTRY_HOST}/${DOCKER_REGISTRY_PROJECT}/ubuntu-build"
-          IMAGE="${IMAGE_REPO}:${VERSION}-mako-${PACKAGE_VERSION}"
+          IMAGE="${IMAGE_REPO}:${VERSION}"
           DESTINATIONS=(--destination "$IMAGE")
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            DESTINATIONS+=(--destination "${IMAGE_REPO}:${VERSION}")
-          fi
 
           # Share the pod network to avoid TLS stalls on the nested Docker bridge.
           docker run --rm --network host \
@@ -93,9 +90,6 @@ jobs:
             echo "### Ubuntu runner image"
             echo "Mako source: \`${MAKO_IMAGE}\`"
             echo "Pull: \`docker pull ${IMAGE}\`"
-            if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-              echo "Runner alias: \`${IMAGE_REPO}:${VERSION}\`"
-            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove registry credentials
